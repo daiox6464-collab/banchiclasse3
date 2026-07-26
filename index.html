@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Selezione Banchi Classmate</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { background: #f0f2f5; margin: 0; padding: 20px; text-align: center; }
+    
+    .card { background: white; padding: 25px; border-radius: 12px; max-width: 500px; margin: 0 auto; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+    .screen { display: none; }
+    .active { display: block; }
+
+    input[type="text"] { width: 100%; padding: 12px; font-size: 16px; border: 2px solid #ccc; border-radius: 8px; margin-bottom: 15px; }
+    button { width: 100%; background: #2196f3; color: white; border: none; padding: 12px; font-size: 18px; font-weight: bold; border-radius: 8px; cursor: pointer; }
+    button:hover { background: #1976d2; }
+
+    /* Griglia Banchi Adatta ai Telefoni */
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 20px; }
+    @media(min-width: 480px) { .grid { grid-template-columns: repeat(4, 1fr); } }
+
+    .desk {
+      padding: 20px 10px;
+      background: #4caf50;
+      color: white;
+      font-weight: bold;
+      border-radius: 8px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 14px;
+      word-break: break-word;
+    }
+    .desk.occupied { background: #e53935; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <div id="login-screen" class="screen active">
+      <h2>Benvenuto! 🏫</h2>
+      <p>Inserisci il tuo nome e cognome per partecipare alla scelta dei banchi:</p>
+      <input type="text" id="username" placeholder="Es. Marco Rossi">
+      <button onclick="joinRoom()">Entra in Sala d'Attesa</button>
+    </div>
+
+    <div id="waiting-screen" class="screen">
+      <h2>In attesa dei compagni... ⌛</h2>
+      <p style="font-size: 20px;">Connessi: <strong id="connected-count" style="color:#2196f3;">0</strong> / 20</p>
+      <p style="font-size: 14px; color: #666;">La pagina si aggiornerà automaticamente appena sarete tutti collegati.</p>
+    </div>
+
+    <div id="countdown-screen" class="screen">
+      <h2>Tutti connessi! 🎉</h2>
+      <p>Preparati a scegliere il tuo banco in:</p>
+      <h1 id="timer" style="font-size: 80px; color: #ff9800; margin: 10px 0;">5</h1>
+    </div>
+
+    <div id="desk-screen" class="screen">
+      <h2>Scegli il tuo Banco! 🪑</h2>
+      <div id="grid" class="grid"></div>
+    </div>
+  </div>
+
+  <script>
+    const socket = io();
+    let myName = "";
+    let myDesk = null;
+
+    // Crea la griglia di 20 banchi
+    const grid = document.getElementById('grid');
+    for (let i = 1; i <= 20; i++) {
+      const desk = document.createElement('div');
+      desk.className = 'desk';
+      desk.id = desk-${i};
+      desk.innerText = Banco ${i}\n(Libero);
+      desk.onclick = () => selectDesk(i);
+      grid.appendChild(desk);
+    }
+
+    function joinRoom() {
+      const nameInput = document.getElementById('username').value.trim();
+      if (!nameInput) {
+        alert("Inserisci il tuo nome prima di continuare!");
+        return;
+      }
+      myName = nameInput;
+      document.getElementById('login-screen').classList.remove('active');
+      document.getElementById('waiting-screen').classList.add('active');
+    }
+
+    socket.on('userCount', (count) => {
+      document.getElementById('connected-count').innerText = count;
+    });
+
+    socket.on('startCountdown', () => {
+      document.getElementById('waiting-screen').classList.remove('active');
+      document.getElementById('countdown-screen').classList.add('active');
+
+      let seconds = 5;
+      const timerElem = document.getElementById('timer');
+      const interval = setInterval(() => {
+        seconds--;
+        timerElem.innerText = seconds;
+        if (seconds === 0) {
+          clearInterval(interval);
+          document.getElementById('countdown-screen').classList.remove('active');
+          document.getElementById('desk-screen').classList.add('active');
+        }
+      }, 1000);
+    });
+
+    function selectDesk(index) {
+      if (!myDesk) {
+        myDesk = index;
+        socket.emit('claimDesk', { index: index, name: myName });
+      }
+    }
+
+    socket.on('updateDesks', (desks) => {
+      for (let i = 1; i <= 20; i++) {
+        const elem = document.getElementById(desk-${i});
+        if (desks[i]) {
+          elem.classList.add('occupied');
+          elem.innerText = Banco ${i}\n${desks[i]};
+        }
+      }
+    });
+  </script>
+</body>
+</html>
